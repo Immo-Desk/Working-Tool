@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DAHLER Teamboard</title>
-<meta name="claude:search" content="Klickbarer Prototyp eines Team-Aufgabenboards im Kanban-Stil mit den Spalten Offen, In Arbeit und Erledigt. Aufgaben lassen sich anlegen, übernehmen, per Drag and Drop verschieben und abschließen, mit Verlauf, wiederkehrenden Routinen, Kalender und Übersicht pro Person. Mit Anmeldung per Namen. Gestaltet in Weiß, Schwarz und Orange mit Serifen-Überschriften. Ähnlich wie Trello oder ein Taskboard.">
+<meta name="claude:search" content="Klickbarer Prototyp eines Team-Aufgabenboards im Kanban-Stil mit den Spalten Offen, In Arbeit und Erledigt. Aufgaben lassen sich anlegen, übernehmen, per Drag and Drop verschieben und abschließen, mit Verlauf, wiederkehrenden Routinen, Kalender und Übersicht pro Person. Mit Anmeldung per Namen, startet leer. Gestaltet in Weiß, Schwarz und Orange mit Serifen-Überschriften. Ähnlich wie Trello oder ein Taskboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300;6..72,400&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -176,7 +176,7 @@ main{padding-block:24px 48px}
    <div class="box"><h2>Letzte Aktivitäten</h2><ul class="feed" id="feed"></ul></div>
   </div>
  </section>
- <p class="note"><span>Prototyp mit erfundenen Beispieldaten. Änderungen bleiben nur in diesem Browser; die spätere Website bekommt eine gemeinsame Datenbank und Logins.</span><button class="btn s" id="reset">Beispieldaten zurücksetzen</button></p>
+ <p class="note"><span id="conn">Nicht mit der Datenbank verbunden: Die Daten bleiben nur in diesem Browser.</span></p>
 </main>
 
 <div class="ov" id="ov"><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
@@ -192,14 +192,8 @@ main{padding-block:24px 48px}
 
 <script>
 {
-const KEY='teamboard-v1';
+const KEY='teamboard-v2';
 const COLORS=['#ed7f1a','#1c1917','#726542','#57534e','#8f8780','#b35c0f','#3f3a36','#a8743a'];
-const DEMO_USERS=[
- {id:'ab',name:'Anna Becker',c:'#ed7f1a'},
- {id:'jw',name:'Jonas Weber',c:'#1c1917'},
- {id:'ms',name:'Mira Schulz',c:'#726542'},
- {id:'tk',name:'Tim Keller',c:'#57534e'},
- {id:'sy',name:'Sara Yilmaz',c:'#8f8780'}];
 const PRIO={hoch:{l:'Hoch',c:'#ed7f1a'},mittel:{l:'Mittel',c:'#726542'},niedrig:{l:'Niedrig',c:'#a8a29e'}};
 const ST={offen:'Offen',arbeit:'In Arbeit',erledigt:'Erledigt'};
 const IV={woche:'Wöchentlich',monat:'Monatlich',jahr:'Jährlich'};
@@ -217,38 +211,13 @@ const av=id=>{const u=U(id);return u?`<span class="av" style="background:${u.c}"
 const REP='<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7V6a2.5 2.5 0 0 1 2.5-2.5h7.5M10.5 1.5l2 2-2 2M13.5 9v1a2.5 2.5 0 0 1-2.5 2.5H3.5M5.5 14.5l-2-2 2-2"/></svg>';
 const uid=()=>Math.random().toString(36).slice(2,9);
 
-function seed(){
- const t=today(),now=Date.now(),h=3600e3;
- const R=[
-  {id:'r1',title:'Wochenbericht an Geschäftsführung',iv:'woche',who:'ab',prio:'mittel'},
-  {id:'r2',title:'Kühlschrank & Teeküche aufräumen',iv:'woche',who:'',prio:'niedrig'},
-  {id:'r3',title:'Monatsabschluss Rechnungen prüfen',iv:'monat',who:'sy',prio:'hoch'},
-  {id:'r4',title:'Feuerlöscher-Prüfung beauftragen',iv:'jahr',who:'tk',prio:'mittel'}];
- const mk=(title,status,who,prio,due,rid,hist,desc='')=>({id:uid(),title,desc,status,who,prio,due,rid:rid||null,hist});
- const ev=(o,who,what)=>({t:now-o*h,who,what});
- const T=[
-  mk('Angebot für Kunde Hoffmann erstellen','offen','','hoch',addD(t,2),null,[ev(30,'ab','angelegt')],'Preisliste 2027 verwenden, Rabatt mit Jonas abstimmen.'),
-  mk('Neue Mitarbeiterin einarbeiten (Laptop, Zugänge)','offen','','mittel',addD(t,5),null,[ev(20,'ms','angelegt')]),
-  mk('Kühlschrank & Teeküche aufräumen','offen','','niedrig',addD(t,3),'r2',[ev(50,'ab','automatisch aus Routine angelegt')]),
-  mk('Messestand 2027 Termin anfragen','offen','jw','niedrig',addD(t,14),null,[ev(70,'jw','angelegt'),ev(68,'jw','übernommen')]),
-  mk('Lieferantenrechnung März klären','arbeit','sy','hoch',addD(t,-2),null,[ev(120,'tk','angelegt'),ev(96,'sy','übernommen'),ev(95,'sy','Status → In Arbeit')]),
-  mk('Wochenbericht an Geschäftsführung','arbeit','ab','mittel',addD(t,1),'r1',[ev(160,'ab','automatisch aus Routine angelegt'),ev(5,'ab','Status → In Arbeit')]),
-  mk('Website: Öffnungszeiten Feiertage','arbeit','ms','mittel',addD(t,4),null,[ev(48,'jw','angelegt'),ev(26,'ms','übernommen'),ev(25,'ms','Status → In Arbeit')]),
-  mk('Server-Backup testen','arbeit','tk','hoch',addD(t,0),null,[ev(60,'tk','angelegt'),ev(59,'tk','übernommen'),ev(30,'tk','Status → In Arbeit')]),
-  mk('Weihnachtsfeier Location buchen','erledigt','jw','mittel',addD(t,-6),null,[ev(300,'ab','angelegt'),ev(250,'jw','übernommen'),ev(30,'jw','abgeschlossen')]),
-  mk('Monatsabschluss Rechnungen prüfen','erledigt','sy','hoch',addD(t,-15),'r3',[ev(500,'sy','automatisch aus Routine angelegt'),ev(380,'sy','abgeschlossen')]),
-  mk('Druckerpapier bestellen','erledigt','ms','niedrig',addD(t,-1),null,[ev(80,'tk','angelegt'),ev(40,'ms','übernommen'),ev(8,'ms','abgeschlossen')]),
-  mk('Monatsabschluss Rechnungen prüfen','offen','sy','hoch',addD(t,16),'r3',[ev(380,'sy','automatisch aus Routine angelegt')]),
-  mk('Feuerlöscher-Prüfung beauftragen','offen','tk','mittel',addD(t,40),'r4',[ev(900,'tk','automatisch aus Routine angelegt')])];
- return {me:'',users:DEMO_USERS.map(u=>({...u})),tasks:T,routines:R};
-}
 let CFG=window.BOARD_CONFIG||{};
 let SHARED=!!(CFG.supabaseUrl&&CFG.supabaseKey);
 let S;
 if(SHARED)S={users:[],tasks:[],routines:[]};
 else{try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
- if(!S||!S.tasks)S=seed();
- if(!S.users)S.users=DEMO_USERS.map(u=>({...u}));}
+ if(!S||!S.tasks)S={users:[],tasks:[],routines:[]};
+ if(!S.users)S.users=[];}
 try{S.me=localStorage.getItem(KEY+'-me')||''}catch(e){S.me=''}
 /* gemeinsamer Speicher (Supabase) */
 const API=()=>CFG.supabaseUrl.replace(/\/$/,'')+'/rest/v1/items';
@@ -308,6 +277,7 @@ function people(){
 }
 function showLogin(){
  $('login').hidden=false;
+ document.querySelector('.lbox p').textContent=S.users.length?'Wähle deinen Namen oder trag dich neu ein.':'Du bist die erste Person hier. Trag einfach deinen Namen ein.';
  $('lusers').innerHTML=S.users.map(u=>`<button class="lu" data-login="${esc(u.id)}">${av(u.id)}${esc(u.name)}</button>`).join('');
 }
 function setMe(id){S.me=id;try{localStorage.setItem(KEY+'-me',id)}catch(e){}render()}
@@ -446,7 +416,6 @@ $('lf').onsubmit=e=>{e.preventDefault();const n=$('lname').value.trim().replace(
 $('add').onclick=()=>openTask();
 $('addr').onclick=()=>openRoutine();
 $('undo').onclick=()=>{if(undoSnap){S=JSON.parse(undoSnap);undoSnap=null;save();render();$('toast').style.display='none'}};
-$('reset').onclick=()=>change('Beispieldaten wiederhergestellt',()=>{const m=S.me;S=seed();S.me=m});
 $('pm').onclick=()=>{calM--;if(calM<0){calM=11;calY--}cal()};
 $('nm').onclick=()=>{calM++;if(calM>11){calM=0;calY++}cal()};
 $('tm').onclick=()=>{calY=new Date().getFullYear();calM=new Date().getMonth();cal()};
@@ -469,9 +438,9 @@ document.addEventListener('dragover',e=>{const col=e.target.closest&&e.target.cl
 document.addEventListener('drop',e=>{const col=e.target.closest&&e.target.closest('.col');if(!col||!dragId)return;e.preventDefault();const t=byId(dragId),st=col.dataset.st;
  if(t&&t.status!==st)change(st==='erledigt'&&t.rid?'Erledigt, nächste Routine-Aufgabe ist angelegt':'Verschoben nach '+ST[st],()=>setStatus(t,st))});
 async function boot(){
- if(!SHARED){try{const r=await fetch('/api/config');if(r.ok){const c=await r.json();if(c.supabaseUrl&&c.supabaseKey){CFG=c;SHARED=true;S={me:S.me,users:[],tasks:[],routines:[]}}else if(c.error){$('lmsg').textContent=c.error}}}catch(e){}}
+ if(!SHARED){try{const r=await fetch('/api/config');if(r.ok){const c=await r.json();if(c.supabaseUrl&&c.supabaseKey){CFG=c;SHARED=true;S={me:S.me,users:[],tasks:[],routines:[]}}else if(c.error){$('conn').textContent='Nicht mit der Datenbank verbunden: '+c.error}}}catch(e){}}
  if(SHARED){
-  $('reset').hidden=true;document.querySelector('.note span').textContent='Gemeinsames Board: Änderungen werden automatisch für alle gespeichert und alle paar Sekunden aktualisiert.';
+  $('conn').textContent='Mit der Datenbank verbunden: Änderungen werden automatisch für alle gespeichert und alle paar Sekunden aktualisiert.';
   $('login').hidden=false;$('lmsg').textContent='Verbinde …';
   try{await pull();$('lmsg').textContent=''}catch(e){$('lmsg').textContent='Keine Verbindung zur Datenbank. Bitte in Vercel prüfen, ob Supabase mit dem Projekt verbunden ist.'}
   setInterval(async()=>{if(ov.classList.contains('open')||dragId||document.hidden||!U(S.me))return;try{await pull();render()}catch(e){}},5000);
