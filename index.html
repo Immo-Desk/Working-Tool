@@ -222,7 +222,7 @@ nav a[hidden]{display:none}
  </section>
  <section class="sec" id="s-verwaltung">
   <div class="adm">
-   <div><div class="sech"><h2>Nutzer</h2></div><p class="small" style="margin:0 0 18px">Rollen vergeben, Konten deaktivieren und Passwörter zurücksetzen.</p><div class="list" id="ulist"></div></div>
+   <div><div class="sech"><h2>Nutzer</h2></div><p class="small" style="margin:0 0 18px">Rollen vergeben, Konten deaktivieren oder löschen und Passwörter zurücksetzen.</p><div class="list" id="ulist"></div></div>
    <div><div class="sech"><h2>Papierkorb</h2></div><p class="small" style="margin:0 0 18px">Gelöschte Aufgaben lassen sich hier wiederherstellen oder endgültig entfernen.</p><div class="list" id="trash"></div></div>
   </div>
  </section>
@@ -270,7 +270,7 @@ const isAdmin=()=>meU()?.role==='admin';
 const active=()=>S.users.filter(u=>!u.disabled);
 const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0].toUpperCase()).join('');
 const av=id=>{const u=U(id);return u?`<span class="av" style="background:${esc(u.c)}" title="${esc(u.name)}">${esc(initials(u.name))}</span>`:'<span class="av none" title="Nicht zugewiesen">?</span>'};
-const nm=id=>(U(id)||{}).name||'';
+const nm=id=>(U(id)||{}).name||(id?'Ehemalige Person':'');
 const doneAt=t=>t.doneAt||([...(t.hist||[])].reverse().find(h=>/^abgeschlossen/.test(h.what))||{}).t||0;
 const pending=t=>!!(t.wv&&t.wv>today()&&t.status!=='erledigt');
 const archived=t=>t.status==='erledigt'&&doneAt(t)<Date.now()-30*DAY;
@@ -475,7 +475,7 @@ function admin(){
  $('ulist').innerHTML=S.users.map(u=>{const self=u.id===ME;return `<div class="urow"><span class="nm">${av(u.id)}<span><b>${esc(u.name)}</b>${self?' (du)':''}<small>${u.email?esc(u.email):'Altes Konto ohne Login'}</small></span></span>
   <select data-role="${esc(u.id)}" aria-label="Rolle" ${self||!u.email?'disabled':''}><option value="member" ${u.role!=='admin'?'selected':''}>Mitglied</option><option value="admin" ${u.role==='admin'?'selected':''}>Admin</option></select>
   <span>${u.disabled?'<span class="badge off">Deaktiviert</span>':'<span class="badge">Aktiv</span>'}</span>
-  <span class="acts2">${self?'':`<button class="btn s" data-toggle="${esc(u.id)}">${u.disabled?'Aktivieren':'Deaktivieren'}</button>`}${u.email&&sb?`<button class="btn s" data-pwreset="${esc(u.id)}">Passwort setzen</button>`:''}</span></div>`}).join('');
+  <span class="acts2">${self?'':`<button class="btn s" data-toggle="${esc(u.id)}">${u.disabled?'Aktivieren':'Deaktivieren'}</button>`}${u.email&&sb?`<button class="btn s" data-pwreset="${esc(u.id)}">Passwort setzen</button>`:''}${self?'':`<button class="btn s" data-udel="${esc(u.id)}">Löschen</button>`}</span></div>`}).join('');
  const D=S.tasks.filter(t=>t.deleted).sort((a,b)=>(b.deletedAt||0)-(a.deletedAt||0));
  $('trash').innerHTML=D.map(t=>`<div class="urow"><span class="nm"><span><b>${esc(t.title)}</b><small>Gelöscht von ${esc(nm(t.deletedBy)||'?')} am ${new Date(t.deletedAt||0).toLocaleDateString('de-DE')}</small></span></span><span></span><span></span><span class="acts2"><button class="btn s" data-restore="${esc(t.id)}">Wiederherstellen</button><button class="btn s" data-purge="${esc(t.id)}">Endgültig löschen</button></span></div>`).join('')||'<div class="empty">Der Papierkorb ist leer.</div>';
 }
@@ -490,7 +490,7 @@ function hero(){
 }
 function people(){
  const v=$('fp').value;
- $('fp').innerHTML='<option value="">Alle Personen</option><option value="-">Nicht zugewiesen</option>'+S.users.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
+ $('fp').innerHTML='<option value="">Alle Personen</option><option value="-">Nicht zugewiesen</option>'+active().map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
  $('fp').value=v;
  $('meav').innerHTML=av(ME);$('mename').textContent=meU().name;
  $('nav-adm').hidden=!isAdmin();
@@ -624,6 +624,29 @@ function openRoutine(r){
   if(isNew){x.id=uid();S.routines.push(x);S.tasks.push(norm({id:uid(),title:x.title,desc:'',status:'offen',who:x.who,prio:x.prio,due:$('r-due').value||today(),rid:x.id,creator:ME,hist:[{t:Date.now(),who:ME,what:'automatisch aus Routine angelegt'}]}))}
  });close()};
 }
+function openDelUser(u){
+ const n=S.tasks.filter(t=>!t.deleted&&t.who===u.id&&t.status!=='erledigt').length,r=S.routines.filter(x=>x.who===u.id).length;
+ dlg.innerHTML=`<h2>Nutzer löschen?</h2><p style="margin:-8px 0 14px;font:400 22px/1.3 var(--serif)">${esc(u.name)}</p>
+ <p class="small" style="margin:0 0 8px">Das Konto wird endgültig entfernt und die Person kann sich nicht mehr anmelden.</p>
+ <p class="small" style="margin:0 0 8px">${n} offene Aufgabe${n===1?'':'n'} und ${r} Routine${r===1?'':'n'} werden wieder auf „Noch frei“ gesetzt. Im Verlauf erscheint die Person als „Ehemalige Person“.</p>
+ <p id="u-msg"></p>
+ <div class="acts"><button type="button" class="btn" id="u-x">Abbrechen</button><button type="button" class="btn p" id="u-ok">Endgültig löschen</button></div>`;
+ ov.classList.add('open');$('u-x').focus();$('u-x').onclick=close;
+ $('u-ok').onclick=async()=>{
+  $('u-ok').disabled=true;
+  try{
+   if(sb&&u.email){const{data}=await sb.auth.getSession();
+    const res=await fetch('/api/admin-delete-user',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({userId:u.id})});
+    const j=await res.json().catch(()=>({}));if(!res.ok)throw new Error(j.error||'Fehler '+res.status)}
+   if(!sb&&u.email){const acc=lsGet('-acc',{});delete acc[u.email];lsSet('-acc',acc)}
+   undoSnap=null;
+   S.tasks.forEach(t=>{if(t.who===u.id){t.who='';if(t.status!=='erledigt')log(t,'Zuständigkeit entfernt ('+u.name+' gelöscht)')}});
+   S.routines.forEach(x=>{if(x.who===u.id)x.who=''});
+   S.users=S.users.filter(x=>x.id!==u.id);
+   save();render();close();toast(u.name+' wurde gelöscht');
+  }catch(err){$('u-ok').disabled=false;$('u-msg').innerHTML=`<span class="err">${esc(tr(err))}</span>`}
+ };
+}
 function openPw(u){
  dlg.innerHTML=`<h2>Passwort setzen</h2><p class="small" style="margin:-8px 0 16px">Neues Passwort für ${esc(u.name)}. Gib es der Person persönlich weiter; sie kann es danach selbst ändern.</p>
  <form class="f" id="pf"><label class="w">Neues Passwort (mind. 8 Zeichen)<input id="p-pw" type="text" minlength="8" required autocomplete="off"></label><p class="w" id="p-msg"></p>
@@ -656,6 +679,7 @@ document.addEventListener('click',e=>{
  if(el=g('data-open')){openTask(byId(el.dataset.open));return}
  if(el=g('data-fdel')){const id=dlg.querySelector('#tf')&&[...S.tasks].find(t=>t.files.some(f=>f.id===el.dataset.fdel));if(id)delFile(id,el.dataset.fdel);return}
  if(el=g('data-toggle')){const u=U(el.dataset.toggle);change(u.disabled?'Konto aktiviert':'Konto deaktiviert',()=>{u.disabled=!u.disabled});return}
+ if(el=g('data-udel')){openDelUser(U(el.dataset.udel));return}
  if(el=g('data-pwreset')){openPw(U(el.dataset.pwreset));return}
  if(el=g('data-restore')){change('Wiederhergestellt',()=>{const t=byId(el.dataset.restore);t.deleted=false;log(t,'wiederhergestellt')});return}
  if(el=g('data-purge')){const t=byId(el.dataset.purge);if(sb&&t.files.length)sb.storage.from('anhaenge').remove(t.files.map(f=>f.path).filter(Boolean));change('Endgültig gelöscht',()=>{S.tasks=S.tasks.filter(x=>x.id!==t.id)});return}
